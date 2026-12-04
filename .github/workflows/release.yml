@@ -1,0 +1,63 @@
+name: ROT FAQ Block Release
+
+on:
+    push:
+        tags:
+            - 'v*'
+
+permissions:
+    contents: write
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+
+        steps:
+            - name: Checkout
+              uses: actions/checkout@v6
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v6
+              with:
+                  node-version: '22'
+                  cache: npm
+
+            - name: Install dependencies
+              run: npm ci --include=dev
+
+            - name: Build plugin
+              run: npm run build
+
+            - name: Create release ZIP
+              run: |
+                  VERSION="${GITHUB_REF_NAME#v}"
+                  PLUGIN="rot-faq-block"
+
+                  PACKAGE_VERSION=$(node -p "require('./package.json').version")
+
+                  if [ "$VERSION" != "$PACKAGE_VERSION" ]; then
+                      echo "Tag and package.json version mismatch"
+                      exit 1
+                  fi
+
+                  mkdir -p "release/$PLUGIN"
+
+                  cp rot-faq-block.php "release/$PLUGIN/"
+                  cp readme.txt "release/$PLUGIN/"
+                  cp -r build "release/$PLUGIN/"
+
+                  cd release
+
+                  zip -r "$PLUGIN-$VERSION.zip" "$PLUGIN"
+
+            - name: Publish GitHub Release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  VERSION="${GITHUB_REF_NAME#v}"
+
+                  gh release create "$GITHUB_REF_NAME" \
+                      "release/rot-faq-block-$VERSION.zip" \
+                      --verify-tag \
+                      --title "ROT FAQ Block $GITHUB_REF_NAME" \
+                      --generate-notes
